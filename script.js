@@ -187,30 +187,41 @@
     setLang(document.documentElement.lang === 'ml' ? 'en' : 'ml');
   });
 
-  /* ---------- Disclaimer pop-up (first visit) ---------- */
-  if (!document.body.hasAttribute('data-no-modal') && ls(true, 'ap_disclaimer') !== 'yes') {
+  /* ---------- Disclaimer pop-up (first visit, remembered for 30 days) ---------- */
+  var DAYS = 30;
+  function accepted() {
+    var t = parseInt(ls(true, 'ap_disclaimer_at') || '0', 10);
+    return t > 0 && (Date.now() - t) < DAYS * 86400000;
+  }
+  if (!document.body.hasAttribute('data-no-modal') && !accepted()) {
     var m = document.createElement('div');
-    m.className = 'modal-fade fixed inset-0 z-[1000] flex items-center justify-center bg-ink/70 p-4 backdrop-blur-md';
+    m.className = 'modal-fade fixed inset-0 z-[1000] flex items-center justify-center bg-ink/80 p-4 backdrop-blur-md';
     m.setAttribute('role', 'dialog');
     m.setAttribute('aria-modal', 'true');
     m.setAttribute('aria-labelledby', 'dmTitle');
     m.innerHTML =
-      '<div class="modal-pop max-h-[92vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-7 shadow-2xl sm:p-9">' +
+      '<div class="modal-pop max-h-[92vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-6 shadow-2xl sm:p-8">' +
       '<div class="mb-4 flex items-center gap-3">' +
       '<img src="/images/ap_logo.webp" alt="logo" class="h-14 w-14 rounded-md object-cover">' +
       '<h2 id="dmTitle" class="font-display text-2xl font-bold text-ink" data-ml="നിരാകരണം">Disclaimer</h2></div>' +
       '<div class="space-y-3 text-[15px] leading-relaxed text-slate-600">' +
-      '<p>As per the rules of the Bar Council of India, advocates are not permitted to solicit work or advertise. By clicking "I Agree", the user acknowledges that there has been no advertisement, solicitation, invitation or inducement of any sort from Adv. Abijith Prasad or AP Associates, and that the user wishes to obtain information about the office for their own use.</p>' +
-      '<p>The information on this website is for general information only and does not constitute legal advice. Visiting or using this website does not create an advocate–client relationship. AP Associates is not liable for any action taken on the basis of the content of this website.</p></div>' +
+      '<p>The Bar Council of India does not permit advocates to solicit work or advertise. By clicking &ldquo;I Agree&rdquo;, you acknowledge that:</p>' +
+      '<ol class="list-[lower-alpha] space-y-2 pl-6">' +
+      '<li>there has been no advertisement, personal communication, solicitation, invitation or inducement of any kind from Adv. Abijith Prasad or AP Associates to solicit work through this website;</li>' +
+      '<li>you are seeking information about us of your own accord and for your own use;</li>' +
+      '<li>the information on this website is provided only on your request, is for general information, and does not constitute legal advice;</li>' +
+      '<li>using this website or contacting us through it does not create an advocate&ndash;client relationship; and</li>' +
+      '<li>the information about the advocate given here is true and genuine to the best of our knowledge.</li></ol></div>' +
       '<div class="mt-6 flex flex-wrap gap-3">' +
       '<button type="button" id="agreeBtn" class="btn btn-ink" data-ml="ഞാൻ സമ്മതിക്കുന്നു">I Agree</button>' +
+      '<a class="btn btn-line" href="https://www.google.com" rel="noopener">Exit</a>' +
       '<a class="btn btn-line" href="disclaimer.html" data-ml="പൂർണ്ണ നിരാകരണം വായിക്കുക">Read full disclaimer</a></div></div>';
     document.body.appendChild(m);
     document.body.classList.add('no-scroll');
     var agree = $('#agreeBtn');
     agree.focus();
     agree.addEventListener('click', function () {
-      ls(false, 'ap_disclaimer', 'yes');
+      ls(false, 'ap_disclaimer_at', String(Date.now()));
       m.remove();
       document.body.classList.remove('no-scroll');
     });
@@ -222,19 +233,33 @@
     });
   }
   if (ls(true, 'ap_lang') === 'ml') setLang('ml');
+  var isML = function () { return document.documentElement.lang === 'ml'; };
 
   /* ---------- Contact form -> WhatsApp ---------- */
   var form = $('#waForm');
   if (form) {
+    var msgBox = form.elements['message'], count = $('#msgCount');
+    if (msgBox && count) {
+      var upd = function () { count.textContent = msgBox.value.length + '/500'; };
+      msgBox.addEventListener('input', upd); upd();
+    }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var f = form.elements;
-      var text = 'Hello, I would like to enquire about an appointment.\n' +
-        'Name: ' + f['name'].value.trim() + '\n' +
-        'Phone: ' + f['phone'].value.trim() + '\n' +
-        'Matter: ' + f['topic'].value +
-        (f['message'].value.trim() ? '\nDetails: ' + f['message'].value.trim() : '');
-      window.open('https://wa.me/' + PHONE + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+      if (f['website'] && f['website'].value) return; // honeypot (spam bots)
+      // optional fields may not exist on every version of the form
+      function val(n) { return f[n] && f[n].value ? f[n].value.trim() : ''; }
+      var lines = [
+        'Hello, I would like to enquire about a legal matter.',
+        'Name: ' + val('name'),
+        'Mobile: ' + val('phone'),
+        'Place: ' + val('place'),
+        'Matter: ' + val('topic')
+      ];
+      if (val('lang')) lines.push('Language: ' + val('lang'));
+      if (val('pref')) lines.push('Preferred contact: ' + val('pref'));
+      if (val('message')) lines.push('Details: ' + val('message').slice(0, 500));
+      window.open('https://wa.me/' + PHONE + '?text=' + encodeURIComponent(lines.join('\n')), '_blank', 'noopener');
     });
   }
 
@@ -327,4 +352,86 @@
   fab.querySelectorAll('.fab-item').forEach(function (a) {
     a.addEventListener('click', function () { toggle(false); });
   });
+})();
+
+
+// ------------------- Live touches: office status, rotating matters, glow, scroll progress ----------
+
+(function () {
+  'use strict';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var isML = function () { return document.documentElement.lang === 'ml'; };
+
+  /* Office status (IST, 9 AM - 7 PM, Mon-Sat) */
+  var sText = document.getElementById('statusText');
+  var sSub = document.getElementById('statusSub');
+  var sDot = document.getElementById('statusDot');
+
+  function istNow() {
+    try {
+      var p = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false
+      }).formatToParts(new Date());
+      var o = {};
+      p.forEach(function (x) { o[x.type] = x.value; });
+      return { day: o.weekday, mins: (parseInt(o.hour, 10) % 24) * 60 + parseInt(o.minute, 10) };
+    } catch (e) { return null; }
+  }
+
+  function renderStatus() {
+    if (!sText || !sSub) return;
+    var t = istNow(), ml = isML();
+    if (!t) { sText.textContent = ml ? 'ഓഫീസ് സമയം' : 'Office hours'; sSub.textContent = ml ? 'രാവിലെ 9 മുതൽ വൈകീട്ട് 7 വരെ' : '9 AM to 7 PM'; return; }
+    var workday = t.day !== 'Sun';
+    var open = workday && t.mins >= 540 && t.mins < 1140;
+    sDot.classList.toggle('off', !open);
+    if (open) {
+      var left = 1140 - t.mins, h = Math.floor(left / 60), m = left % 60;
+      sText.textContent = ml ? 'ഇപ്പോൾ തുറന്നിരിക്കുന്നു' : 'Open now';
+      sSub.textContent = ml
+        ? 'വൈകീട്ട് 7 വരെ · ' + (h ? h + ' മണിക്കൂർ ' : '') + m + ' മിനിറ്റ് ബാക്കി'
+        : 'Until 7 PM · ' + (h ? h + ' h ' : '') + m + ' min left';
+    } else {
+      sText.textContent = ml ? 'ഇപ്പോൾ അടച്ചിരിക്കുന്നു' : 'Closed now';
+      sSub.textContent = ml
+        ? 'WhatsApp സന്ദേശം അയയ്ക്കൂ · അടുത്ത പ്രവൃത്തി ദിവസം മറുപടി'
+        : 'Leave a WhatsApp message · reply next working day';
+    }
+  }
+  renderStatus();
+  setInterval(renderStatus, 60000);
+
+  /* Rotating matters line */
+  var rot = document.getElementById('rotator');
+  if (rot) {
+    var en = ['Civil', 'Property', 'Contracts', 'Family', 'Criminal', 'Motor Accident Claims'];
+    var ml = ['സിവിൽ', 'വസ്തു', 'കരാറുകൾ', 'കുടുംബം', 'ക്രിമിനൽ', 'മോട്ടോർ അപകട നഷ്ടപരിഹാരം'];
+    var i = 0;
+    var paint = function () { rot.textContent = (isML() ? ml : en)[i]; };
+    paint();
+    if (!reduce) {
+      setInterval(function () {
+        if (document.hidden) return;
+        rot.classList.add('out');
+        setTimeout(function () { i = (i + 1) % en.length; paint(); rot.classList.remove('out'); }, 320);
+      }, 2400);
+    }
+  }
+
+  /* Re-render language-dependent live text when the toggle flips */
+  new MutationObserver(function () {
+    renderStatus();
+    if (rot) { /* next tick of the rotator repaints in the right language */ }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+
+  /* Cursor glow on cards (desktop pointers only) */
+  if (!reduce && window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+    [].slice.call(document.querySelectorAll('.fact-card')).forEach(function (c) {
+      c.addEventListener('pointermove', function (e) {
+        var r = c.getBoundingClientRect();
+        c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+        c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+      }, { passive: true });
+    });
+  }
 })();

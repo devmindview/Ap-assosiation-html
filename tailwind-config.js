@@ -4,7 +4,7 @@ tailwind.config = {
     extend: {
       colors: {
         ink: { DEFAULT: '#0a1020', 800: '#111a2e', 700: '#1a2540' },
-        accent: { DEFAULT: '#2dd4bf', dark: '#0f766e', light: '#5eead4' },
+        accent: { DEFAULT: '#c3801c', dark: '#965b03', light: '#d0881c' },
         mist: '#eef1f5',
         wa: { DEFAULT: '#1fa855', dark: '#188a46' }
       },
