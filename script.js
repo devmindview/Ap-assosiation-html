@@ -362,7 +362,7 @@
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var isML = function () { return document.documentElement.lang === 'ml'; };
 
-  /* Office status (IST, 9 AM - 7 PM, Mon-Sat) */
+  /* Office status (IST, 9 AM - 10 PM, Mon-Sat) */
   var sText = document.getElementById('statusText');
   var sSub = document.getElementById('statusSub');
   var sDot = document.getElementById('statusDot');
@@ -381,16 +381,16 @@
   function renderStatus() {
     if (!sText || !sSub) return;
     var t = istNow(), ml = isML();
-    if (!t) { sText.textContent = ml ? 'ഓഫീസ് സമയം' : 'Office hours'; sSub.textContent = ml ? 'രാവിലെ 9 മുതൽ വൈകീട്ട് 7 വരെ' : '9 AM to 7 PM'; return; }
+    if (!t) { sText.textContent = ml ? 'ഓഫീസ് സമയം' : 'Office hours'; sSub.textContent = ml ? 'രാവിലെ 9 മുതൽ രാത്രി 10 വരെ' : '9 AM to 10 PM'; return; }
     var workday = t.day !== 'Sun';
-    var open = workday && t.mins >= 540 && t.mins < 1140;
+    var open = workday && t.mins >= 540 && t.mins < 1320;
     sDot.classList.toggle('off', !open);
     if (open) {
-      var left = 1140 - t.mins, h = Math.floor(left / 60), m = left % 60;
+      var left = 1320 - t.mins, h = Math.floor(left / 60), m = left % 60;
       sText.textContent = ml ? 'ഇപ്പോൾ തുറന്നിരിക്കുന്നു' : 'Open now';
       sSub.textContent = ml
-        ? 'വൈകീട്ട് 7 വരെ · ' + (h ? h + ' മണിക്കൂർ ' : '') + m + ' മിനിറ്റ് ബാക്കി'
-        : 'Until 7 PM · ' + (h ? h + ' h ' : '') + m + ' min left';
+        ? 'രാത്രി 10 വരെ · ' + (h ? h + ' മണിക്കൂർ ' : '') + m + ' മിനിറ്റ് ബാക്കി'
+        : 'Until 10 PM · ' + (h ? h + ' h ' : '') + m + ' min left';
     } else {
       sText.textContent = ml ? 'ഇപ്പോൾ അടച്ചിരിക്കുന്നു' : 'Closed now';
       sSub.textContent = ml
